@@ -247,9 +247,10 @@ export function needsSignIn(data) {
 /**
  * The section a dashboard address asks for. The account's Notifications tab is now the Notifications
  * section of Settings, so its old addresses (?section=notifications, #notifications) land there.
- * The Checks tab is reached via ?tab=checks (used by PR comment deep links).
+ * The Checks tab is reached via ?tab=checks (used by PR comment deep links). The account's other
+ * sections (Repositories, Metrics, Billing) are in the address too, so a reload stays on them.
  *
- * @returns {{ section: "settings" | "checks", focus: "notifications" | null } | null}
+ * @returns {{ section: "settings" | "checks" | "metrics" | "billing" | "repos", focus: "notifications" | null } | null}
  */
 export function sectionFromAddress(search, hash) {
   const params = new URLSearchParams(search || "");
@@ -262,6 +263,9 @@ export function sectionFromAddress(search, hash) {
     return { section: "settings", focus: "notifications" };
   }
   if (asked === "settings" || fragment === "settings") return { section: "settings", focus: null };
+  for (const section of ["metrics", "billing", "repos"]) {
+    if (asked === section || fragment === section) return { section, focus: null };
+  }
   return null;
 }
 
@@ -285,7 +289,7 @@ export function validStoredRepoSection(value) {
  * @returns {Section | null} The resolved section, or null if no specific section was asked for
  */
 export function resolveSection(linkedRepo, search, hash, storedSection) {
-  // First check what the address asks for (notifications, settings, or checks)
+  // First check what the address asks for (notifications, settings, checks, or an account section)
   const asked = sectionFromAddress(search, hash);
 
   // If there's a linked repo, check address's tab=checks first, then stored section, then default to "docs"
@@ -301,7 +305,7 @@ export function resolveSection(linkedRepo, search, hash, storedSection) {
   }
 
   // No repo linked: check address for account sections (not checks, which requires a repo)
-  if (asked?.section === "settings") return "settings";
+  if (asked && asked.section !== "checks") return asked.section;
 
   // tab=checks without a repo is ignored (checks is a repo view)
   return null;

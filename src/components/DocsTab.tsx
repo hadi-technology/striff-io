@@ -1071,7 +1071,9 @@ export default function DocsTab({
   }, [openRepo]);
 
   // The document the address names. Read after mounting, since the server that first renders this
-  // has no address to ask; the address is also taken back out of the page when the view closes.
+  // has no address to ask; the document and rule are also taken back out of the page when the view
+  // closes. The repository stays: in the dashboard it is the dashboard's to keep, so that the
+  // Checks tab and a reload hold it, and leaving the repository clears it there.
   useEffect(() => {
     if (!addressLink || sample) return;
     const rule = ruleFromSearch(window.location.search);
@@ -1088,7 +1090,7 @@ export default function DocsTab({
     return () => {
       try {
         window.history.replaceState(window.history.state, "",
-          withLink(window.location.href, addressLink === "dashboard" ? { repo: null, doc: null, rule: null } : { doc: null, rule: null }));
+          withLink(window.location.href, { doc: null, rule: null }));
       } catch {
         // See syncAddress.
       }

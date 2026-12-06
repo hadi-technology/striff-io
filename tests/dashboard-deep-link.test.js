@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { repoFromSearch, findRepo, withoutRepoParam, validDocPath, docFromSearch, withLink, docLink, ruleFromSearch, validRuleId, docOfRule, PENDING_SECTION_KEY } = await import("../src/lib/dashboardDeepLink.js");
+const { repoFromSearch, findRepo, withoutRepoParam, validDocPath, docFromSearch, withLink, dashboardViewHref, docLink, ruleFromSearch, validRuleId, docOfRule, PENDING_SECTION_KEY } = await import("../src/lib/dashboardDeepLink.js");
 const { sectionFromAddress, resolveSection, validStoredRepoSection } = await import("../src/lib/checkSettings.js");
 
 test("a dashboard address names a repository only where GitHub could have named it", () => {
@@ -105,7 +105,7 @@ test("sectionFromAddress returns settings for notifications", () => {
 });
 
 test("sectionFromAddress returns null for unknown sections", () => {
-  assert.equal(sectionFromAddress("?section=billing", ""), null);
+  assert.equal(sectionFromAddress("?section=unknown", ""), null);
   assert.equal(sectionFromAddress("", ""), null);
 });
 
@@ -168,4 +168,64 @@ test("validStoredRepoSection only accepts checks and docs", () => {
   assert.equal(validStoredRepoSection(null), null);
   assert.equal(validStoredRepoSection(undefined), null);
   assert.equal(validStoredRepoSection(123), null);
+});
+
+test("dashboardViewHref: a repository's Docs & rules sets repo and leaves doc and rule alone", () => {
+  const base = "https://striff.io/dashboard";
+  assert.equal(dashboardViewHref(base, { repo: "acme/x", section: "docs" }), "/dashboard?repo=acme%2Fx");
+  assert.equal(
+    dashboardViewHref(`${base}?repo=acme%2Fx&doc=a.md&rule=a.md%7Cabc&tab=checks`, { repo: "acme/x", section: "docs" }),
+    "/dashboard?repo=acme%2Fx&doc=a.md&rule=a.md%7Cabc"
+  );
+});
+
+test("dashboardViewHref: Checks adds tab=checks and drops section", () => {
+  assert.equal(
+    dashboardViewHref("https://striff.io/dashboard?section=metrics", { repo: "acme/x", section: "checks" }),
+    "/dashboard?repo=acme%2Fx&tab=checks"
+  );
+});
+
+test("dashboardViewHref: an account section clears the repository's parameters", () => {
+  const open = "https://striff.io/dashboard?repo=acme%2Fx&doc=a.md&rule=a.md%7Cabc&tab=checks";
+  assert.equal(dashboardViewHref(open, { repo: null, section: "repos" }), "/dashboard");
+  assert.equal(dashboardViewHref(open, { repo: "acme/x", section: "metrics" }), "/dashboard?section=metrics");
+  assert.equal(dashboardViewHref("https://striff.io/dashboard", { repo: null, section: "billing" }), "/dashboard?section=billing");
+  assert.equal(dashboardViewHref("https://striff.io/dashboard?section=settings", { repo: null, section: "repos" }), "/dashboard");
+});
+
+test("dashboardViewHref: keeps plan, installation_id and the hash", () => {
+  assert.equal(
+    dashboardViewHref("https://striff.io/dashboard?plan=team&installation_id=7#badge", { repo: "acme/x", section: "checks" }),
+    "/dashboard?plan=team&installation_id=7&repo=acme%2Fx&tab=checks#badge"
+  );
+  assert.equal(
+    dashboardViewHref("https://striff.io/dashboard?installation_id=7#badge", { repo: null, section: "settings" }),
+    "/dashboard?installation_id=7&section=settings#badge"
+  );
+});
+
+test("dashboardViewHref: the address it writes reads back as the same view", () => {
+  const check = (repo, section) => {
+    const href = "https://striff.io" + dashboardViewHref("https://striff.io/dashboard", { repo, section });
+    const url = new URL(href);
+    const named = repoFromSearch(url.search);
+    assert.equal(named, repo);
+    assert.equal(resolveSection(named, url.search, url.hash, null) ?? "repos", section);
+  };
+  check("acme/x", "docs");
+  check("acme/x", "checks");
+  check(null, "metrics");
+  check(null, "billing");
+  check(null, "settings");
+  check(null, "repos");
+});
+
+test("resolveSection: account sections come back from the address when no repository is linked", () => {
+  assert.equal(resolveSection(null, "?section=metrics", "", null), "metrics");
+  assert.equal(resolveSection(null, "?section=billing", "", null), "billing");
+  assert.equal(resolveSection(null, "", "#billing", null), "billing");
+  assert.equal(resolveSection(null, "?section=repos", "", null), "repos");
+  assert.equal(resolveSection(null, "?tab=checks", "", null), null);
+  assert.equal(resolveSection("acme/x", "?repo=acme/x&section=billing", "", null), "docs");
 });

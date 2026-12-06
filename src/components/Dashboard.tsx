@@ -6,7 +6,7 @@ import { RepoCardBadge, SideBadge } from "./BadgeControl";
 import ChecksTab from "./ChecksTab";
 import SettingsTab from "./SettingsTab";
 import { sectionFromAddress, resolveSection } from "../lib/checkSettings.js";
-import { PENDING_DOC_KEY, PENDING_REPO_KEY, PENDING_RULE_KEY, PENDING_SECTION_KEY, docFromSearch, findRepo, repoFromSearch, ruleFromSearch, validDocPath, validRepo, validRuleId, withLink } from "../lib/dashboardDeepLink.js";
+import { PENDING_DOC_KEY, PENDING_REPO_KEY, PENDING_RULE_KEY, PENDING_SECTION_KEY, dashboardViewHref, docFromSearch, findRepo, repoFromSearch, ruleFromSearch, validDocPath, validRepo, validRuleId, withLink } from "../lib/dashboardDeepLink.js";
 import { signInUrl } from "../lib/githubSignIn.js";
 
 /** Where the GitHub App is installed on an account: the first one, or one more. */
@@ -150,9 +150,10 @@ export default function Dashboard() {
   /**
    * The repository (and document) a link asked for (/dashboard?repo=<owner>/<name>&doc=<path>,
    * which a private repository's README badge links to), or the ones kept while the reader signed
-   * in. The address keeps carrying them while that repository's documents are open, so a copy of
-   * it is a working link; the docs view takes them out when it closes and this takes them out when
-   * the repository turns out not to be the reader's, so a reload does not ask again.
+   * in. The address keeps carrying them while that repository is open, so a copy of it is a
+   * working link; the address effect below takes them out when the view leaves the repository and
+   * this takes them out when the repository turns out not to be the reader's, so a reload does not
+   * ask again.
    *
    * Also handles the section from the URL or sessionStorage, so the pending state
    * (repo, doc, rule, section) is stored, restored and applied together in the same place.
@@ -332,6 +333,22 @@ export default function Dashboard() {
     const repos = current.repositories || [];
     if (!repos.some((repo) => repo.full_name === openRepo)) setOpenRepo(null);
   }, [current?.id, current?.repositories?.length]);
+
+  // The address follows the view, so a reload comes back to the same repository and tab, or the
+  // same account section. It waits for the load: init() still has to read plan, installation_id,
+  // repo and section from the address, and writing before then would erase them. The docs view
+  // owns doc and rule, and takes them out as it unmounts, which React runs before this effect.
+  useEffect(() => {
+    if (loading) return;
+    try {
+      const next = dashboardViewHref(window.location.href, { repo: openRepo, section });
+      if (next !== window.location.pathname + window.location.search + window.location.hash) {
+        window.history.replaceState(window.history.state, "", next);
+      }
+    } catch {
+      // An address that cannot be rewritten only costs the reload landing on the account.
+    }
+  }, [loading, openRepo, section]);
 
   useEffect(() => {
     if (!current) return;
