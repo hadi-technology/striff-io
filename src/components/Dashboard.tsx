@@ -308,6 +308,16 @@ export default function Dashboard() {
         // one in view: without this, a second account's checkout was picked up by nothing.
         setAccountId(Number(instIdParam));
         window.history.replaceState({}, "", "/dashboard");
+      } else if (instIdParam) {
+        // The post-install page links here with only the installation, so the account just
+        // installed opens rather than the last one looked at (a linked repository's account still
+        // wins). The parameter is then spent, so a reload does not pull the reader back from an
+        // account they have since switched to.
+        const target = Number(instIdParam);
+        if (!linkedRepo && withRepos.some((inst) => inst.id === target)) setAccountId(target);
+        const spent = new URL(window.location.href);
+        spent.searchParams.delete("installation_id");
+        window.history.replaceState(window.history.state, "", spent.pathname + spent.search + spent.hash);
       }
     } catch (e: any) {
       // Raw exception text is for the console, not for a customer looking at a billing page.

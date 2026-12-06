@@ -24,10 +24,15 @@ const apiBaseUrl = "https://api.striff.io";
           Public repositories are free. Private repositories require an active subscription.
         </p>
 
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <a id="open-dashboard" href="/dashboard/" class="btn-primary inline-flex justify-center">Open your dashboard</a>
+          <p class="text-sm leading-6 text-slate-500">Your repositories, their documented rules and every check live there.</p>
+        </div>
+
         <InstalledBadge client:load />
 
         <div id="plan-prompt" class="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6">
-          <h2 class="text-lg font-bold text-slate-900">Planning to use private repositories?</h2>
+          <h2 class="text-lg font-bold text-slate-900">Using private repositories? Choose a plan</h2>
           <p class="mt-2 text-sm leading-6 text-slate-600">
             Select a plan below to enable Striff on private pull requests. Your tier then adjusts
             automatically to how many private repos Striff works on each billing period: upgrades and
@@ -63,7 +68,6 @@ const apiBaseUrl = "https://api.striff.io";
         <p id="checkout-status" class="mt-4 text-sm text-slate-500"></p>
 
         <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-          <a href="/dashboard/" class="btn-primary inline-flex justify-center">Go to your dashboard</a>
           <a href="/pricing/" class="btn-secondary inline-flex justify-center text-sm">See all plans &rarr;</a>
         </div>
       </div>
@@ -89,6 +93,12 @@ const apiBaseUrl = "https://api.striff.io";
     } catch (e) {
       // No storage: the arrival goes without them.
     }
+    // The dashboard opens on the account that was just installed, not on whichever one it last
+    // showed, which may be a different account of the same reader.
+    if (installationId) {
+      document.getElementById("open-dashboard").href = `/dashboard?installation_id=${encodeURIComponent(installationId)}`;
+    }
+
     if (setupAction === "install" && window.posthog) {
       const installed = { source: params.get("state") || "direct", installation_id: installationId };
       if (firstSource) installed.first_source = firstSource;
