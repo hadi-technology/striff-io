@@ -164,12 +164,36 @@ function rememberPress(repo: string, at: number) {
 type NoticeState = "unknown" | "off" | "on" | "ended" | "no_email" | "error";
 
 /**
+ * The word "Refresh" in a note that tells the reader to refresh, as a link that does it. Where the
+ * page has no way to reload (another caller, or a public snapshot) it stays plain text, since a
+ * button that does nothing is worse than none.
+ */
+export function RefreshLink({ onRefresh, disabled }: { onRefresh?: () => void; disabled?: boolean }) {
+  if (!onRefresh) return <>Press Refresh</>;
+  return (
+    <button type="button" className="read-repo-link" onClick={onRefresh} disabled={disabled}>
+      Refresh
+    </button>
+  );
+}
+
+/**
  * "Email me when it's done", beside a reading in progress: one email for this reading, only for
  * someone who ticks it. It is shown checked when the person is already registered, says so when the
  * reading has ended before the tick landed, and says why when GitHub has no verified address to
  * send to, rather than looking registered.
  */
-function EmailWhenDone({ installationId, repo }: { installationId: number; repo: string }) {
+function EmailWhenDone({
+  installationId,
+  repo,
+  onRefresh,
+  refreshing,
+}: {
+  installationId: number;
+  repo: string;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+}) {
   const [state, setState] = useState<NoticeState>("unknown");
   const [busy, setBusy] = useState(false);
   const url = `/.netlify/functions/reading-notice`;
@@ -216,7 +240,11 @@ function EmailWhenDone({ installationId, repo }: { installationId: number; repo:
   }
 
   if (state === "ended") {
-    return <span className="read-repo-note is-good">Already done. Press Refresh to see it.</span>;
+    return (
+      <span className="read-repo-note is-good">
+        Already done. <RefreshLink onRefresh={onRefresh} disabled={refreshing} /> to see it.
+      </span>
+    );
   }
   return (
     <span className="read-repo-email">
@@ -248,6 +276,8 @@ export default function ReadRepository({
   canAsk = true,
   busy,
   onRead,
+  onRefresh,
+  refreshing,
 }: {
   /** The repository this is about, so a press is remembered against the right one. */
   repo: string;
@@ -276,6 +306,10 @@ export default function ReadRepository({
   busy?: boolean;
   /** Asks for a reading. Resolves false where the API refused it, so the control can recover. */
   onRead: () => void | boolean | Promise<boolean | void>;
+  /** Loads the repository's documents and rules again; without it the notes say "Press Refresh". */
+  onRefresh?: () => void;
+  /** Whether a load of the documents and rules is in flight, which holds the Refresh links. */
+  refreshing?: boolean;
 }) {
   const reading = askedReading(given);
   // Read on mount, so a reload lands on the same answer the press left behind.
@@ -359,8 +393,12 @@ export default function ReadRepository({
             </span>
           )}
         </span>
-        <span className="read-repo-note">Press Refresh to see what has been read since.</span>
-        {installationId != null && <EmailWhenDone installationId={installationId} repo={repo} />}
+        <span className="read-repo-note">
+          <RefreshLink onRefresh={onRefresh} disabled={refreshing} /> to see what has been read since.
+        </span>
+        {installationId != null && (
+          <EmailWhenDone installationId={installationId} repo={repo} onRefresh={onRefresh} refreshing={refreshing} />
+        )}
       </span>
     );
   }

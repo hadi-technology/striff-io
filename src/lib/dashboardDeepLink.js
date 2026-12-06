@@ -143,6 +143,33 @@ export function withLink(href, link) {
 }
 
 /**
+ * The address for the view the dashboard is showing, so a reload comes back to it: the open
+ * repository and its tab, or the account section. The dashboard owns repo, tab and section; the
+ * docs view owns doc and rule, which are left as they are. Everything else (plan, installation_id,
+ * the hash) is kept.
+ *
+ * Docs & rules is the repository's default tab and Repositories the account's default section, so
+ * neither writes a tab or a section of its own.
+ *
+ * @param {string} href the current address
+ * @param {{ repo: string | null, section: string }} view the open repository and the section
+ */
+export function dashboardViewHref(href, { repo, section }) {
+  const url = new URL(href);
+  if (repo && (section === "docs" || section === "checks")) {
+    url.searchParams.set("repo", repo);
+    if (section === "checks") url.searchParams.set("tab", "checks");
+    else url.searchParams.delete("tab");
+    url.searchParams.delete("section");
+  } else {
+    for (const key of ["repo", "doc", "rule", "tab"]) url.searchParams.delete(key);
+    if (section === "repos") url.searchParams.delete("section");
+    else url.searchParams.set("section", section);
+  }
+  return url.pathname + url.search + url.hash;
+}
+
+/**
  * The link to share for one document: the page's own address with only the repo (where given) and
  * doc parameters, so a plan or installation parameter of the reader's session is not passed on.
  *

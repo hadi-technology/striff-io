@@ -6,7 +6,7 @@ import { RepoCardBadge, SideBadge } from "./BadgeControl";
 import ChecksTab from "./ChecksTab";
 import SettingsTab from "./SettingsTab";
 import { sectionFromAddress, resolveSection } from "../lib/checkSettings.js";
-import { PENDING_DOC_KEY, PENDING_REPO_KEY, PENDING_RULE_KEY, PENDING_SECTION_KEY, docFromSearch, findRepo, repoFromSearch, ruleFromSearch, validDocPath, validRepo, validRuleId, withLink } from "../lib/dashboardDeepLink.js";
+import { PENDING_DOC_KEY, PENDING_REPO_KEY, PENDING_RULE_KEY, PENDING_SECTION_KEY, dashboardViewHref, docFromSearch, findRepo, repoFromSearch, ruleFromSearch, validDocPath, validRepo, validRuleId, withLink } from "../lib/dashboardDeepLink.js";
 import { signInUrl } from "../lib/githubSignIn.js";
 
 /** Where the GitHub App is installed on an account: the first one, or one more. */
@@ -150,9 +150,10 @@ export default function Dashboard() {
   /**
    * The repository (and document) a link asked for (/dashboard?repo=<owner>/<name>&doc=<path>,
    * which a private repository's README badge links to), or the ones kept while the reader signed
-   * in. The address keeps carrying them while that repository's documents are open, so a copy of
-   * it is a working link; the docs view takes them out when it closes and this takes them out when
-   * the repository turns out not to be the reader's, so a reload does not ask again.
+   * in. The address keeps carrying them while that repository is open, so a copy of it is a
+   * working link; the address effect below takes them out when the view leaves the repository and
+   * this takes them out when the repository turns out not to be the reader's, so a reload does not
+   * ask again.
    *
    * Also handles the section from the URL or sessionStorage, so the pending state
    * (repo, doc, rule, section) is stored, restored and applied together in the same place.
@@ -307,6 +308,16 @@ export default function Dashboard() {
         // one in view: without this, a second account's checkout was picked up by nothing.
         setAccountId(Number(instIdParam));
         window.history.replaceState({}, "", "/dashboard");
+      } else if (instIdParam) {
+        // The post-install page links here with only the installation, so the account just
+        // installed opens rather than the last one looked at (a linked repository's account still
+        // wins). The parameter is then spent, so a reload does not pull the reader back from an
+        // account they have since switched to.
+        const target = Number(instIdParam);
+        if (!linkedRepo && withRepos.some((inst) => inst.id === target)) setAccountId(target);
+        const spent = new URL(window.location.href);
+        spent.searchParams.delete("installation_id");
+        window.history.replaceState(window.history.state, "", spent.pathname + spent.search + spent.hash);
       }
     } catch (e: any) {
       // Raw exception text is for the console, not for a customer looking at a billing page.
@@ -332,6 +343,24 @@ export default function Dashboard() {
     const repos = current.repositories || [];
     if (!repos.some((repo) => repo.full_name === openRepo)) setOpenRepo(null);
   }, [current?.id, current?.repositories?.length]);
+
+  // The address follows the view, so a reload comes back to the same repository and tab, or the
+  // same account section. It waits for the load: init() still has to read plan, installation_id,
+  // repo and section from the address, and writing before then would erase them. It also waits for
+  // a load that worked: a dashboard that could not load shows none of the view, and rewriting the
+  // address then would take out the repository and document that "Try again" or a reload needs. The
+  // docs view owns doc and rule, and takes them out as it unmounts, which React runs before this effect.
+  useEffect(() => {
+    if (loading || !user) return;
+    try {
+      const next = dashboardViewHref(window.location.href, { repo: openRepo, section });
+      if (next !== window.location.pathname + window.location.search + window.location.hash) {
+        window.history.replaceState(window.history.state, "", next);
+      }
+    } catch {
+      // An address that cannot be rewritten only costs the reload landing on the account.
+    }
+  }, [loading, user, openRepo, section]);
 
   useEffect(() => {
     if (!current) return;
@@ -1246,6 +1275,10 @@ function InstallationCard({
     : `https://github.com/settings/installations/${installation.id}`;
 
   const hasNoPlan = billingInfo && !billingInfo.hasSubscription && privateRepos.length > 0;
+  const inPrivateRepoView =
+    (installTab === "docs" || installTab === "checks") &&
+    !!openRepo &&
+    !!repos.find((r) => r.full_name === openRepo)?.private;
   const displayedRepos = repoTab === "private" ? privateRepos : publicRepos;
 
   return (
@@ -1271,12 +1304,15 @@ function InstallationCard({
       </div>
       )}
 
-      {/* No-plan prompt for private repos */}
-      {hasNoPlan && installTab !== "billing" && (
+      {/* No-plan prompt for private repos: only where it applies, the account's Repositories page
+          and a private repository's own views, not on Metrics, Settings or a public repository. */}
+      {hasNoPlan && (installTab === "repos" || inPrivateRepoView) && (
         <div className="dashboard-plan-notice">
           <div className="dashboard-plan-notice-body">
             <p className="dashboard-plan-notice-title">
-              Activate {privateRepos.length} private repo{privateRepos.length > 1 ? "s" : ""}
+              {inPrivateRepoView
+                ? "Activate this private repo"
+                : `Activate ${privateRepos.length} private repo${privateRepos.length > 1 ? "s" : ""}`}
             </p>
             <p className="dashboard-plan-notice-sub">
               Private pull requests need a paid plan before Striff can analyze them. Public repos are

@@ -239,7 +239,11 @@ test("the old Notifications address lands on Settings, Notifications", () => {
   assert.deepEqual(lib.sectionFromAddress("?section=notifications", ""), { section: "settings", focus: "notifications" });
   assert.deepEqual(lib.sectionFromAddress("", "#notifications"), { section: "settings", focus: "notifications" });
   assert.deepEqual(lib.sectionFromAddress("?section=settings", ""), { section: "settings", focus: null });
-  assert.equal(lib.sectionFromAddress("?section=billing", ""), null);
+  assert.deepEqual(lib.sectionFromAddress("?section=billing", ""), { section: "billing", focus: null });
+  assert.deepEqual(lib.sectionFromAddress("?section=metrics", ""), { section: "metrics", focus: null });
+  assert.deepEqual(lib.sectionFromAddress("", "#billing"), { section: "billing", focus: null });
+  assert.deepEqual(lib.sectionFromAddress("?section=repos", ""), { section: "repos", focus: null });
+  assert.equal(lib.sectionFromAddress("?section=unknown", ""), null);
   assert.equal(lib.sectionFromAddress("", ""), null);
 });
 
