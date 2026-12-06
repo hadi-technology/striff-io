@@ -1246,6 +1246,10 @@ function InstallationCard({
     : `https://github.com/settings/installations/${installation.id}`;
 
   const hasNoPlan = billingInfo && !billingInfo.hasSubscription && privateRepos.length > 0;
+  const inPrivateRepoView =
+    (installTab === "docs" || installTab === "checks") &&
+    !!openRepo &&
+    !!repos.find((r) => r.full_name === openRepo)?.private;
   const displayedRepos = repoTab === "private" ? privateRepos : publicRepos;
 
   return (
@@ -1271,12 +1275,15 @@ function InstallationCard({
       </div>
       )}
 
-      {/* No-plan prompt for private repos */}
-      {hasNoPlan && installTab !== "billing" && (
+      {/* No-plan prompt for private repos: only where it applies, the account's Repositories page
+          and a private repository's own views, not on Metrics, Settings or a public repository. */}
+      {hasNoPlan && (installTab === "repos" || inPrivateRepoView) && (
         <div className="dashboard-plan-notice">
           <div className="dashboard-plan-notice-body">
             <p className="dashboard-plan-notice-title">
-              Activate {privateRepos.length} private repo{privateRepos.length > 1 ? "s" : ""}
+              {inPrivateRepoView
+                ? "Activate this private repo"
+                : `Activate ${privateRepos.length} private repo${privateRepos.length > 1 ? "s" : ""}`}
             </p>
             <p className="dashboard-plan-notice-sub">
               Private pull requests need a paid plan before Striff can analyze them. Public repos are
