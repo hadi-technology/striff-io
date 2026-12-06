@@ -35,7 +35,7 @@ import RulesTable, {
 } from "./RulesTable";
 import Listing from "./Listing";
 import { failureMessage, placedMarkIds, textKey } from "../lib/docView.js";
-import ReadRepository, { askedReading, isRunning, type Reading } from "./ReadRepository";
+import ReadRepository, { askedReading, isRunning, RefreshLink, type Reading } from "./ReadRepository";
 
 /** Drawn only when a doc's Document tab is first opened, so the Docs page carries no Markdown parser. */
 const DocumentView = lazy(() => import("./DocumentView"));
@@ -2642,6 +2642,8 @@ export default function DocsTab({
           closed={readClosed}
           busy={asking || busy}
           onRead={readRepository}
+          onRefresh={!source ? () => reload() : undefined}
+          refreshing={loading || rulesLoading}
         />
       )}
     </div>
@@ -3184,7 +3186,16 @@ export default function DocsTab({
                       : !scopeDocs.some(isUnread)
                       ? "Striff read these docs and found no architectural rule in them."
                       : isRunning(reading)
-                      ? "Striff is reading these docs now. Their rules appear here as they are read; refresh to see them."
+                      ? (
+                        <>
+                          Striff is reading these docs now. Their rules appear here as they are read.{" "}
+                          {!source ? (
+                            <><RefreshLink onRefresh={() => reload()} disabled={loading || rulesLoading} /> to see them.</>
+                          ) : (
+                            "Refresh to see them."
+                          )}
+                        </>
+                      )
                       // Points at the button only where the button is there, with its number.
                       : readOffered
                       ? `Nothing here has been read yet. Use Read ${readWaiting} doc${readWaiting === 1 ? "" : "s"} now, above, to read ${readWaiting === 1 ? "it" : "them"} without waiting for a pull request.`

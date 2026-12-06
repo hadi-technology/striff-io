@@ -5570,6 +5570,11 @@ tr:hover .finding-flag-button,
 .read-repo-button.is-bad:hover:not(:disabled) { background: #fdf4f5; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .read-repo-button { transition: none; } }
 .read-repo-note { color: #8a95a1; font-size: 0.76rem; }
+/* "Refresh" inside a note, as a link: it reads as the word it replaces, with no button chrome. */
+.read-repo-link { all: unset; cursor: pointer; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.read-repo-link:hover:not(:disabled) { text-decoration-thickness: 2px; }
+.read-repo-link:disabled { cursor: default; opacity: 0.6; }
+.read-repo-link:focus-visible { outline: 2px solid #2f6fdb; outline-offset: 2px; border-radius: 2px; }
 .read-repo-email { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .read-repo-email-label { display: inline-flex; align-items: center; gap: 0.35rem; color: #4b5866; font-size: 0.78rem; cursor: pointer; }
 .read-repo-email-label input { margin: 0; }
