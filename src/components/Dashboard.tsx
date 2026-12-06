@@ -346,10 +346,12 @@ export default function Dashboard() {
 
   // The address follows the view, so a reload comes back to the same repository and tab, or the
   // same account section. It waits for the load: init() still has to read plan, installation_id,
-  // repo and section from the address, and writing before then would erase them. The docs view
-  // owns doc and rule, and takes them out as it unmounts, which React runs before this effect.
+  // repo and section from the address, and writing before then would erase them. It also waits for
+  // a load that worked: a dashboard that could not load shows none of the view, and rewriting the
+  // address then would take out the repository and document that "Try again" or a reload needs. The
+  // docs view owns doc and rule, and takes them out as it unmounts, which React runs before this effect.
   useEffect(() => {
-    if (loading) return;
+    if (loading || !user) return;
     try {
       const next = dashboardViewHref(window.location.href, { repo: openRepo, section });
       if (next !== window.location.pathname + window.location.search + window.location.hash) {
@@ -358,7 +360,7 @@ export default function Dashboard() {
     } catch {
       // An address that cannot be rewritten only costs the reload landing on the account.
     }
-  }, [loading, openRepo, section]);
+  }, [loading, user, openRepo, section]);
 
   useEffect(() => {
     if (!current) return;
