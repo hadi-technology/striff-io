@@ -1,25 +1,20 @@
 ---
 /**
- * Every public report this build made, on one crawlable page.
+ * Every public report the build read, on one crawlable page.
  *
- * Each report is a page of its own (src/pages/[owner]/[repo].astro), and before this page the only
- * way a search engine learned of most of them was the sitemap. This lists the same reports the
- * sitemap does (built, and with something a search can land on), split by whether the docs have
- * drifted from the code, so every report is one link from a page the site links to.
+ * Each report is a page of its own (src/pages/[owner]/[repo].astro). This lists the ones the
+ * sitemap does (those a search can land on), split by whether the docs have drifted from the code,
+ * so every report is one link from a page the site links to. Built once per deploy.
  */
 import BaseLayout from "../layouts/BaseLayout.astro";
 import ReportLinks from "../components/ReportLinks.astro";
-import { SITE, headDay, reportFacts, reportHead, reportUrlPath, scriptJson, staticReports } from "../lib/staticReports.js";
+import reportIndex from "virtual:report-index";
+import { SITE, headDay, scriptJson } from "../lib/staticReports.js";
 
 const githubAppUrl = "https://github.com/apps/striffs/installations/new";
 
-const items = (await staticReports())
-  .filter((report) => reportHead(report).indexable)
-  .map((report) => ({
-    full: `${report.page.repoOwner}/${report.page.repoName}`,
-    path: reportUrlPath(report.page.repoOwner, report.page.repoName),
-    facts: reportFacts(report),
-  }))
+const items = reportIndex
+  .filter((report) => report.indexable)
   .sort((a, b) => a.full.toLowerCase().localeCompare(b.full.toLowerCase()));
 
 const drifted = items.filter((item) => item.facts.broken > 0 || item.facts.names > 0);

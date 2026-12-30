@@ -1,22 +1,22 @@
 /**
- * The public report pages built as static HTML, and what each one shows, read once per build.
+ * What a public report is, read from striff-api: which pages there are, what each one shows, and
+ * the head and tallies drawn from it.
  *
- * Which pages there are is striff-api's answer: the published pages that are up. Each is then read
+ * Which pages there are is striff-api's answer: the published pages that are up. Each is read
  * through exactly the views the live page reads (the page summary, the catalogue, the rules and the
- * names out of date), at the same API paths the site's proxy forwards to, so a built page shows
- * nothing the live one would not.
+ * names out of date), at the same API paths the site's proxy forwards to, so a server-rendered page
+ * shows nothing the live one would not.
  *
- * A page is built only from four good answers. A page striff-api has none for (taken down,
- * unpublished, made private) is not built, and a page any read fails for is not built either; both
- * fall through to the generic shell the site serves for every other address. A list that cannot be
- * had builds no report page at all. Nothing here fails the build.
+ * Two readers use this. The build reads every report, for the sitemap, the reports index and the
+ * links between reports; what it cannot read it leaves out, and nothing here fails the build. A
+ * report's own page reads its one report when it is rendered (lib/reportPage.js).
  *
- * Sources, from the build's environment:
+ * Sources, from the environment:
  * - STRIFF_SERVER_KEY (and STRIFF_API_BASE_URL): striff-api directly, the way the proxy reads it.
  * - otherwise STRIFF_REPORTS_PROXY (a site such as https://striff.io) with STRIFF_REPORTS_LIST
- *   (owner/repo,owner/repo): read through that site's public proxy, for a local build without
+ *   (owner/repo,owner/repo): read through that site's public proxy, for a local run without
  *   the key. The proxy has no list, so the list is given.
- * - STRIFF_STATIC_REPORTS=0 builds none.
+ * - STRIFF_STATIC_REPORTS=0 reads none.
  */
 import { apiPathFor } from "../../netlify/functions/public-repo-proxy.js";
 import { SITE_ROUTES } from "./siteRoutes.js";
@@ -33,8 +33,8 @@ const VIEWS = { page: "page", catalog: "catalog", rules: "rules", staleNames: "t
 const REQUEST_TIMEOUT_MS = 30000;
 
 /**
- * A report's address on the site. Netlify serves every built page at its lower-cased path and
- * redirects other spellings there, so every link to a report, like its canonical, names this form.
+ * A report's address on the site: the lower-cased path, where other spellings are redirected, so
+ * every link to a report, like its canonical, names this form.
  */
 export function reportUrlPath(owner, name) {
   return `/${owner.toLowerCase()}/${name.toLowerCase()}/`;
@@ -48,7 +48,7 @@ export function isReportAddress(owner, name) {
 }
 
 /**
- * Where this build reads reports from, or null where it reads none.
+ * Where reports are read from, or null where none are read.
  *
  * @param {Record<string, string | undefined>} env
  */
@@ -83,19 +83,23 @@ export function viewRequest(source, owner, name, view) {
   };
 }
 
-class ReadFailed extends Error {
+export class ReadFailed extends Error {
   constructor(message, status) {
     super(message);
     this.status = status;
   }
 }
 
-/** One JSON read, tried twice where the failure could pass: a network error, a timeout, a 5xx. */
-async function readJson(fetchImpl, url, headers, retryDelayMs = 1000) {
+/**
+ * One JSON read, tried twice where the failure could pass: a network error, a timeout, a 5xx.
+ * A caller with a deadline of its own gives its signal, and is answered by one try.
+ */
+export async function readJson(fetchImpl, url, headers, { retryDelayMs = 1000, signal } = {}) {
   let last;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  const attempts = signal ? 1 : 2;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const res = await fetchImpl(url, { headers, signal: signal || AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (res.ok) return await res.json();
       last = new ReadFailed(`HTTP ${res.status}`, res.status);
       // A refusal is an answer; asking again would get the same one.
@@ -104,16 +108,16 @@ async function readJson(fetchImpl, url, headers, retryDelayMs = 1000) {
       if (failure instanceof ReadFailed && failure.status > 0 && failure.status < 500) throw failure;
       last = failure instanceof ReadFailed ? failure : new ReadFailed(String(failure?.message || failure), 0);
     }
-    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
   }
   throw last;
 }
 
 /** The published pages that are up, as striff-api lists them. */
-async function listPages(source, fetchImpl, retryDelayMs) {
+export async function listPages(source, fetchImpl, options) {
   if (source.kind === "proxy") return source.list;
   const answer = await readJson(fetchImpl, `${source.base}/api/v1/public-repos/published`,
-    { "X-Server-Key": source.key, Accept: "application/json" }, retryDelayMs);
+    { "X-Server-Key": source.key, Accept: "application/json" }, options);
   if (!Array.isArray(answer?.pages)) throw new ReadFailed("the list has no pages", 0);
   return answer.pages;
 }
@@ -126,23 +130,31 @@ function wellFormed(report) {
     && Array.isArray(report.staleNames?.findings);
 }
 
-/** One page's four views, or a reason it is not built. */
-async function readReport(source, entry, fetchImpl, builtAtMs, retryDelayMs) {
+/**
+ * One page's four views, or a reason there is no page. `failed` marks a reason that is not an
+ * answer: striff-api did not say whether there is a page.
+ *
+ * @returns {Promise<{ report?: any, skipped?: string, failed?: boolean }>}
+ */
+export async function readReport(source, entry, fetchImpl, builtAtMs, options) {
   const owner = entry.repoOwner;
   const name = entry.repoName;
   const report = { builtAtMs };
+  const read = async ([key, view]) => {
+    const { url, headers } = viewRequest(source, owner, name, view);
+    report[key] = await readJson(fetchImpl, url, headers, options);
+  };
   try {
     // The summary first: a page striff-api has none for answers 404 here, and nothing else is read.
-    for (const [key, view] of Object.entries(VIEWS)) {
-      const { url, headers } = viewRequest(source, owner, name, view);
-      report[key] = await readJson(fetchImpl, url, headers, retryDelayMs);
-    }
+    const [summary, ...rest] = Object.entries(VIEWS);
+    await read(summary);
+    await Promise.all(rest.map(read));
   } catch (failure) {
     if (failure instanceof ReadFailed && failure.status === 404) return { skipped: "no public page" };
-    return { skipped: `could not be read (${failure.message})` };
+    return { skipped: `could not be read (${failure.message})`, failed: true };
   }
-  if (!wellFormed(report)) return { skipped: "an answer was not the shape the page reads" };
-  if (!isReportAddress(report.page.repoOwner, report.page.repoName)) return { skipped: "not an address the site serves" };
+  if (!wellFormed(report)) return { skipped: "an answer was not the shape the page reads", failed: true };
+  if (!isReportAddress(report.page.repoOwner, report.page.repoName)) return { skipped: "not an address the site serves", failed: true };
   return { report };
 }
 
@@ -155,14 +167,14 @@ async function readReport(source, entry, fetchImpl, builtAtMs, retryDelayMs) {
  */
 export async function loadReports({ source, fetchImpl = fetch, log = console, concurrency = 3, now = Date.now(), retryDelayMs = 1000 }) {
   if (!source) {
-    log.info("[static reports] no STRIFF_SERVER_KEY (or STRIFF_REPORTS_PROXY with STRIFF_REPORTS_LIST): every report is served by the shell");
+    log.info("[static reports] no STRIFF_SERVER_KEY (or STRIFF_REPORTS_PROXY with STRIFF_REPORTS_LIST): the build knows of no report");
     return { reports: [], skipped: [] };
   }
   let entries;
   try {
-    entries = await listPages(source, fetchImpl, retryDelayMs);
+    entries = await listPages(source, fetchImpl, { retryDelayMs });
   } catch (failure) {
-    log.warn(`[static reports] the list of published pages could not be read (${failure.message}): every report is served by the shell`);
+    log.warn(`[static reports] the list of published pages could not be read (${failure.message}): the build knows of no report`);
     return { reports: [], skipped: [] };
   }
   const seen = new Set();
@@ -179,23 +191,45 @@ export async function loadReports({ source, fetchImpl = fetch, log = console, co
   async function worker() {
     while (next < wanted.length) {
       const entry = wanted[next++];
-      const outcome = await readReport(source, entry, fetchImpl, now, retryDelayMs);
+      const outcome = await readReport(source, entry, fetchImpl, now, { retryDelayMs });
       if (outcome.report) reports.push(outcome.report);
       else skipped.push({ repo: `${entry.repoOwner}/${entry.repoName}`, reason: outcome.skipped });
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
   reports.sort((a, b) => `${a.page.repoOwner}/${a.page.repoName}`.localeCompare(`${b.page.repoOwner}/${b.page.repoName}`));
-  for (const each of skipped) log.warn(`[static reports] ${each.repo} not built, served by the shell: ${each.reason}`);
-  log.info(`[static reports] ${reports.length} built, ${skipped.length} served by the shell`);
+  for (const each of skipped) log.warn(`[static reports] ${each.repo} left out of the build's list: ${each.reason}`);
+  log.info(`[static reports] ${reports.length} read, ${skipped.length} left out`);
   return { reports, skipped };
+}
+
+/**
+ * What a list of reports shows of one: its name, address and tallies, and whether a search can
+ * land on it.
+ */
+export function summarize(report) {
+  const { repoOwner, repoName } = report.page;
+  const head = reportHead(report);
+  return {
+    full: `${repoOwner}/${repoName}`,
+    path: reportUrlPath(repoOwner, repoName),
+    indexable: head.indexable,
+    facts: head.facts,
+  };
 }
 
 let once = null;
 
-/** This build's reports, read once however many pages ask. */
-export function staticReports() {
-  if (!once) once = loadReports({ source: sourceFromEnv() }).then((loaded) => loaded.reports);
+/** This build's report summaries, read once however many ask. */
+export function reportSummaries() {
+  if (!once) once = loadReports({ source: sourceFromEnv() }).then((loaded) => loaded.reports.flatMap((report) => {
+    try {
+      return [summarize(report)];
+    } catch (failure) {
+      console.warn(`[static reports] ${report.page.repoOwner}/${report.page.repoName} left out of the build's list:`, failure);
+      return [];
+    }
+  }));
   return once;
 }
 
@@ -312,27 +346,22 @@ export function reportHead(report, site = SITE) {
 
 /**
  * Other reports to link from one report: the same owner's first, then the reports that follow it
- * alphabetically, wrapping round. Stable from build to build, never the report itself, and only
- * reports a search can land on.
+ * alphabetically, wrapping round. Stable, never the report itself, and only reports a search can
+ * land on.
  *
  * @param {{ page: { repoOwner: string, repoName: string } }} report
- * @param {any[]} reports this build's reports
+ * @param {ReturnType<typeof summarize>[]} summaries
  * @param {number} [count]
- * @returns {{ full: string, path: string, facts: ReturnType<typeof reportFacts> }[]}
  */
-export function relatedReports(report, reports, count = 6) {
-  const keyOf = (each) => `${each.page.repoOwner}/${each.page.repoName}`.toLowerCase();
-  const self = keyOf(report);
-  const owner = report.page.repoOwner.toLowerCase();
-  const others = reports
-    .filter((each) => keyOf(each) !== self && reportHead(each).indexable)
+export function relatedReports(report, summaries, count = 6) {
+  const keyOf = (each) => each.full.toLowerCase();
+  const self = `${report.page.repoOwner}/${report.page.repoName}`.toLowerCase();
+  const owner = `${report.page.repoOwner.toLowerCase()}/`;
+  const others = summaries
+    .filter((each) => keyOf(each) !== self && each.indexable)
     .sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
-  const sameOwner = others.filter((each) => each.page.repoOwner.toLowerCase() === owner);
-  const after = others.filter((each) => keyOf(each) > self && each.page.repoOwner.toLowerCase() !== owner);
-  const before = others.filter((each) => keyOf(each) < self && each.page.repoOwner.toLowerCase() !== owner);
-  return [...sameOwner, ...after, ...before].slice(0, count).map((each) => ({
-    full: `${each.page.repoOwner}/${each.page.repoName}`,
-    path: reportUrlPath(each.page.repoOwner, each.page.repoName),
-    facts: reportFacts(each),
-  }));
+  const sameOwner = others.filter((each) => keyOf(each).startsWith(owner));
+  const after = others.filter((each) => keyOf(each) > self && !keyOf(each).startsWith(owner));
+  const before = others.filter((each) => keyOf(each) < self && !keyOf(each).startsWith(owner));
+  return [...sameOwner, ...after, ...before].slice(0, count);
 }

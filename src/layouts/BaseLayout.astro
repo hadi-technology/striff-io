@@ -25,7 +25,9 @@ const {
 // Netlify serves every page as a folder, /pricing/, and answers /pricing with a 301 to it. A
 // canonical has to name the address that answers 200, or it sends search engines to a redirect
 // whose target names the redirect back. A path with a file extension is a file and keeps its form.
+// A null canonical or robots leaves those tags out.
 const canonicalUrl = (() => {
+  if (canonical === null) return null;
   const url = new URL(canonical);
   if (!url.pathname.endsWith("/") && !/\.[a-z0-9]+$/i.test(url.pathname)) url.pathname += "/";
   return url.href;
@@ -37,14 +39,14 @@ const canonicalUrl = (() => {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="robots" content={robots} />
+    {robots && <meta name="robots" content={robots} />}
     <meta name="theme-color" content="#0f172a" />
-    <link rel="canonical" href={canonicalUrl} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     <meta property="og:site_name" content="Striff" />
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={ogTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonicalUrl} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />

@@ -9,10 +9,10 @@
 
 # Retired posts: send old links to the blog index instead of a 404. Netlify serves a file that
 # exists before any rule, so live posts (and /blog/rss.xml) are untouched; any other /blog/<slug>
-# is a retired post. Without this it would fall through to the repository page's rules below and
-# render an empty repository shell with a 200, which search engines read as a soft 404. A
-# placeholder, not a splat: Netlify ignores trailing slashes when matching and a splat may be
-# empty, so /blog/* would match its own target and loop, which Netlify answers with a 404.
+# is a retired post. Without this it would be answered as a repository's page, an empty shell with a
+# 200, which search engines read as a soft 404. A placeholder, not a splat: Netlify ignores
+# trailing slashes when matching and a splat may be empty, so /blog/* would match its own target
+# and loop, which Netlify answers with a 404.
 [[redirects]]
   from = "/blog/:slug"
   to = "/blog/"
@@ -30,28 +30,15 @@
   status = 301
 
 # The README badge, /badge/<owner>/<repo>.svg, drawn by striff-api through the badge function. A
-# rewrite, so the address in a README stays striff.io's. Above the repository page's rules; it has
-# three segments, so it could not match them anyway. Files under /badge-examples are served as files.
+# rewrite, so the address in a README stays striff.io's. Files under /badge-examples are served as files.
 [[redirects]]
   from = "/badge/*"
   to = "/.netlify/functions/badge/:splat"
   status = 200
 
-# A public repository's page, at the address GitHub gives the repository. A rewrite, not a
-# redirect: the address stays the repository's. Netlify serves a file that exists at the address
-# before any rule, so the site's own two-part pages (/blog/<post>, /contact/thanks) are untouched,
-# and so is every published report the build made a page of (src/pages/[owner]/[repo].astro).
-# This shell, never indexed, serves the rest: unpublished, taken down, or published since the
-# last build. Kept last, so every rule above wins.
-[[redirects]]
-  from = "/:owner/:repo"
-  to = "/repo/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/:owner/:repo/"
-  to = "/repo/index.html"
-  status = 200
+# A public repository's page, /<owner>/<repo>, has no rule here: the server renders it, the report
+# or the generic shell (src/pages/[owner]/[repo].astro). Never add a rule that matches that address:
+# Netlify counts a rewrite that matches like a file that exists, and serves it instead of the server.
 
 # The daily production deploy: see netlify/functions/daily-deploy.js.
 [functions."daily-deploy"]

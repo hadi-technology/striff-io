@@ -2,11 +2,17 @@ import { defineConfig } from "astro/config";
 import tailwind from "@astrojs/tailwind";
 import react from "@astrojs/react";
 import mdx from "@astrojs/mdx";
+import netlify from "@astrojs/netlify";
+import reportPages from "./src/integrations/reportPages.js";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 
 export default defineConfig({
+  // Every page is built as a file except the report pages (src/pages/[owner]/[repo].astro), which
+  // the adapter renders on the server. Images stay the files the build writes.
+  adapter: netlify({ imageCDN: false, devFeatures: false }),
   integrations: [
+    reportPages(),
     react(),
     tailwind({
       applyBaseStyles: false
