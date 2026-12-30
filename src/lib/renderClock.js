@@ -1,16 +1,17 @@
 /**
  * The time and date format a rendered page uses.
  *
- * A page built ahead of time is rendered once at build and again in the reader's browser, and the
- * two must agree or React throws the built markup away. Dates are written in en-US and in UTC, and
- * "now" is the build's, wherever there is no browser and while a built page is being hydrated
- * (between freezeClock and thawClock). Otherwise the reader's own locale, time zone and clock.
+ * A page rendered ahead of the reader is rendered once there and again in the reader's browser,
+ * and the two must agree or React throws the first markup away. Dates are written in en-US and in
+ * UTC, and "now" is the first render's, wherever there is no browser and while such a page is being
+ * hydrated (between freezeClock and thawClock). Otherwise the reader's own locale, time zone and
+ * clock.
  */
 
 /** @type {number | null} */
 let frozenAt = null;
 
-/** Renders with the build's clock and format until thawClock, so hydration matches the build. */
+/** Renders with the given clock and the fixed format until thawClock, so hydration matches. */
 export function freezeClock(nowMs) {
   frozenAt = nowMs;
 }
@@ -24,7 +25,7 @@ function frozen() {
   return frozenAt != null || typeof window === "undefined";
 }
 
-/** Milliseconds since the epoch: the build's while frozen, the reader's otherwise. */
+/** Milliseconds since the epoch: the frozen one while frozen, the reader's otherwise. */
 export function clockNow() {
   return frozenAt ?? Date.now();
 }

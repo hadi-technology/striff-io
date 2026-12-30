@@ -1,32 +1,40 @@
 ---
 /**
- * A published public repository's report, built as a page of its own at /<owner>/<repo>/.
- *
- * Built only for the pages striff-api lists as published and up, from the same four reads the live
- * page makes (see lib/staticReports.js). Netlify serves a file that exists before any rewrite, so
- * these win over the generic shell (repo.astro), which still answers every address that has no
- * built page: one unpublished, taken down, published since the build, or that the build could not
- * read. The island renders the built answers as they are, then reads them again as any visit does.
+ * A published public repository's report, rendered on the server at /<owner>/<repo>/ from the same
+ * four reads the live page makes, and cached by the CDN (see lib/reportPage.js). Every other
+ * two-part address that reaches here gets the generic shell, with a 503 where striff-api did not
+ * say whether it has a page. The island renders the server's
+ * answers as they are, then reads them again as any visit does.
  */
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import PublicRepo from "../../components/PublicRepo";
+import RepoShell from "../../components/RepoShell.astro";
 import ReportLinks from "../../components/ReportLinks.astro";
-import { SITE, relatedReports, reportHead, scriptJson, staticReports } from "../../lib/staticReports.js";
+import reportIndex from "virtual:report-index";
+import { UNAVAILABLE, reportPageAnswer } from "../../lib/reportPage.js";
+import { SITE, reportHead, scriptJson } from "../../lib/staticReports.js";
 
-export async function getStaticPaths() {
-  const reports = await staticReports();
-  return reports.map((report) => ({
-    params: { owner: report.page.repoOwner, repo: report.page.repoName },
-    props: { report, related: relatedReports(report, reports) },
-  }));
+export const prerender = false;
+
+const { owner = "", repo = "" } = Astro.params;
+// unrenderable: the report could not be rendered (see src/middleware.js).
+const answer = Astro.locals.unrenderable
+  ? UNAVAILABLE
+  : await reportPageAnswer(reportIndex, owner, repo, Astro.url);
+if (answer.kind === "redirect") {
+  return new Response(null, { status: 301, headers: { Location: answer.location, ...answer.headers } });
 }
+if (answer.status) Astro.response.status = answer.status;
+for (const [name, value] of Object.entries(answer.headers)) Astro.response.headers.set(name, value);
 
-const { report, related } = Astro.props;
-const head = reportHead(report);
-const full = `${report.page.repoOwner}/${report.page.repoName}`;
+const shown = answer.kind === "report" ? answer : null;
+const report = shown?.report;
+const related = shown?.related ?? [];
+const head = report && reportHead(report);
+const full = report && `${report.page.repoOwner}/${report.page.repoName}`;
 
 // Home > Reports > this report, for the trail a results page can show above the title.
-const breadcrumbs = scriptJson({
+const breadcrumbs = head && scriptJson({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   itemListElement: [
@@ -36,6 +44,7 @@ const breadcrumbs = scriptJson({
   ],
 });
 ---
+{!report ? <RepoShell unavailable={answer.kind === "unavailable"} /> : (
 <BaseLayout
   title={head.title}
   ogTitle={head.ogTitle}
@@ -62,3 +71,4 @@ const breadcrumbs = scriptJson({
     </section>
   </main>
 </BaseLayout>
+)}

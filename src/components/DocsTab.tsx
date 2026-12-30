@@ -872,8 +872,8 @@ export default function DocsTab({
    */
   source?: DocsSource;
   /**
-   * The answers this view opens on, read when the page was built: it renders them at once, the
-   * same as the built markup, and reads them again quietly once it is on screen.
+   * The answers this view opens on, read when the page was rendered on the server: it renders them at once, the
+   * same as the server's markup, and reads them again quietly once it is on screen.
    */
   /** False on a public page, which lists only rules that were checked: rules Striff could not decide never reach the view. */
   withUnclear?: boolean;
@@ -981,7 +981,7 @@ export default function DocsTab({
   const [seenFolders, setSeenFolders] = useState<Set<string>>(() => new Set());
   /** Whether the rules could not be loaded, so the folders open without them rather than wait. */
   const [rulesFailed, setRulesFailed] = useState(false);
-  /** Whether the view still shows the answers it was built with, which a first load refreshes. */
+  /** Whether the view still shows the answers it was rendered with, which a first load refreshes. */
   const seeded = useRef(!!initial);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // The control of the one menu open, which that menu opens beside.
@@ -1122,7 +1122,7 @@ export default function DocsTab({
     // refusal reads as "this repository has nothing in it". Nothing is asked until the two agree;
     // the effect above brings the view back to a repository this account has.
     if (repos.length > 0 && !repos.some((each) => each.full_name === repo)) return;
-    // A built page already shows this repository: read it again without taking that away, so
+    // A server-rendered page already shows this repository: read it again without taking that away, so
     // nothing on screen blinks out and back, and an answer that fails leaves it as it was.
     if (seeded.current) {
       seeded.current = false;
@@ -1883,7 +1883,7 @@ export default function DocsTab({
 
   // Gives each folder its opening default once the documents are known and the rules are either in
   // or given up on, and again for folders a later reload brings. It is done while rendering, not in
-  // an effect, so a page built statically already has its folders open. A folder already seen is
+  // an effect, so a server-rendered page already has its folders open. A folder already seen is
   // left as the reader has it; without rules only the folders that open are marked seen, so a later
   // successful load still opens the results folders.
   if (catalog && (rulesIndex || rulesFailed)) {

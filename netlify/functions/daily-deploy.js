@@ -2,8 +2,8 @@
 //
 // A merge to main does not deploy: netlify.toml's ignore command cancels every production build
 // that a build hook did not start, so merged work reaches production here, at most a day later.
-// The same build refreshes the published report pages, which are static HTML read from striff-api
-// when the site is built. It posts to the site's own build hook,
+// The same build refreshes what is read from striff-api when the site is built: the sitemap, the
+// reports index, the links between report pages and the home page's tallies. It posts to the site's own build hook,
 // STRIFF_SITE_BUILD_HOOK_URL, and does nothing where that is not set. Netlify runs scheduled
 // functions only on the published deploy and never from a request.
 

@@ -1,0 +1,26 @@
+---
+/**
+ * The generic repository page: PublicRepo reads which repository from the address.
+ *
+ * It names no repository, and is one page for every address without a report. It is never indexed:
+ * a page whose repository did not install Striff must not turn up in a search as if it had. Where
+ * it stands in for a page that is `unavailable`, sent with a 503, it says nothing about indexing or
+ * the canonical address, so nothing tells a crawler to drop or merge the address.
+ */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import PublicRepo from "./PublicRepo";
+
+const { unavailable = false } = Astro.props as { unavailable?: boolean };
+---
+<BaseLayout
+  title="Repository | Striff"
+  description="A public repository's documented architecture, and the pull requests Striff checked against it."
+  canonical={unavailable ? null : "https://striff.io/"}
+  robots={unavailable ? null : "noindex,nofollow"}
+>
+  <main class="demo-page text-slate-900">
+    <section class="mx-auto max-w-[95rem] px-6 pt-14 pb-20 md:pt-20">
+      <PublicRepo client:load />
+    </section>
+  </main>
+</BaseLayout>

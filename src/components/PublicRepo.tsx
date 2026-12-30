@@ -23,10 +23,10 @@ import { SITE_ROUTES } from "../lib/siteRoutes.js";
  * Nothing on either can be changed, and a finding that a person has not yet checked is left out,
  * never shown as a rule that holds.
  *
- * A published page is also built ahead of time with what these reads answered then (`initial`), so
- * its content is in the HTML for a reader or a search engine without script. It renders that at
- * once, exactly as built, and then reads the page again as any visit does: a page that is gone by
- * then is shown as gone, and one that cannot be reached keeps what was built.
+ * A published page is also rendered on the server with what these reads answered then (`initial`),
+ * so its content is in the HTML for a reader or a search engine without script. It renders that at
+ * once, exactly as the server did, and then reads the page again as any visit does: a page that is
+ * gone by then is shown as gone, and one that cannot be reached keeps what was rendered.
  */
 
 const INSTALL_URL = "https://github.com/apps/striffs/installations/new";
@@ -145,7 +145,7 @@ function viewFromHash(): View {
   return window.location.hash.replace(/^#/, "") === "checks" ? "checks" : "docs";
 }
 
-/** What a page was built with: the four reads the live page makes, and when they were made. */
+/** What a page was rendered with: the four reads the live page makes, and when they were made. */
 export interface BuiltReport {
   page: PageSummary;
   catalog: unknown;
@@ -161,7 +161,7 @@ export default function PublicRepo({ initial }: { initial?: BuiltReport }) {
   );
   const [view, setView] = useState<View>("docs");
   const [maintainer, setMaintainer] = useState<Maintainer | null>(null);
-  // Until the built markup is hydrated, dates and "now" are the build's: see renderClock.
+  // Until the server's markup is hydrated, dates and "now" are the server's: see renderClock.
   const [hydrated, setHydrated] = useState(!initial);
   const built = useRef(initial);
   if (initial && !hydrated) freezeClock(initial.builtAtMs);
@@ -195,13 +195,13 @@ export default function PublicRepo({ initial }: { initial?: BuiltReport }) {
           return;
         }
         if (!res.ok) {
-          // A built page stays as built rather than giving way to an error.
+          // A server-rendered page stays as rendered rather than giving way to an error.
           if (!built.current) setLoaded({ kind: "error" });
           return;
         }
         const page: PageSummary = await res.json();
         setLoaded({ kind: "page", page });
-        // A built page's title was written for it, and is kept.
+        // A server-rendered page's title was written for it, and is kept.
         if (!built.current) document.title = `${page.repoOwner}/${page.repoName} | Striff`;
         maintainerOf(page.repoOwner, page.repoName).then((found) => current && setMaintainer(found));
       })

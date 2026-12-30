@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 const {
   isReportAddress, loadReports, relatedReports, reportFacts, reportHead, reportUrlPath, scriptJson, sourceFromEnv,
-  viewRequest,
+  summarize, viewRequest,
 } = await import("../src/lib/staticReports.js");
 
 const quiet = { info() {}, warn() {} };
@@ -132,10 +132,11 @@ test("related reports: the same owner's first, then the ones after it, never its
     answers("zeta", "last"), answers("acme", "widgets"), answers("acme", "gears"),
     answers("beta", "one"), answers("Gamma", "Two"), answers("delta", "nothing", empty),
   ].map((each) => ({ ...each, builtAtMs: 0 }));
-  const related = relatedReports(reports[1], reports, 4);
+  const summaries = reports.map(summarize);
+  const related = relatedReports(reports[1], summaries, 4);
   assert.deepEqual(related.map((each) => each.full), ["acme/gears", "beta/one", "Gamma/Two", "zeta/last"]);
   assert.equal(related[2].path, "/gamma/two/");
-  assert.equal(relatedReports(reports[1], reports, 2).length, 2);
+  assert.equal(relatedReports(reports[1], summaries, 2).length, 2);
 });
 
 test("a page with nothing decided is built but not indexed", () => {
